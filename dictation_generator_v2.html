@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>词汇默写生成器 · Word Master</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #eae8e3; min-height: 100vh; }
+
+/* ===== LAYOUT ===== */
+.app { display: flex; min-height: 100vh; }
+
+/* ===== SIDEBAR ===== */
+.sidebar {
+  width: 375px; min-width: 375px; background: #fff;
+  border-right: 1px solid #e0dbd5;
+  display: flex; flex-direction: column;
+  position: sticky; top: 0; height: 100vh; overflow: hidden;
+}
+.sb-head { padding: 15px 17px 11px; border-bottom: 1px solid #ece8e3; flex-shrink: 0; }
+.sb-head h1 { font-size: 14px; font-weight: 700; color: #111; }
+.sb-head p { font-size: 10px; color: #bbb; margin-top: 2px; }
+
+.sb-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+.sb-sec { padding: 11px 15px; border-bottom: 1px solid #ece8e3; flex-shrink: 0; }
+.sb-lbl { font-size: 9px; font-weight: 700; color: #aaa; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+
+/* Inputs */
+.row { display: flex; gap: 6px; margin-bottom: 6px; }
+.row:last-child { margin-bottom: 0; }
+.inp {
+  flex: 1; border: 1px solid #e0dbd5; border-radius: 7px;
+  padding: 6px 9px; font-size: 12px; color: #333; outline: none;
+  font-family: inherit; transition: border-color .15s; min-width: 0;
+}
+.inp:focus { border-color: #1a7a4c; }
+
+/* Mode */
+.mode-group { display: flex; gap: 7px; }
+.mode-btn {
+  flex: 1; border: 1.5px solid #e0dbd5; border-radius: 8px;
+  padding: 8px 5px; text-align: center; cursor: pointer;
+  transition: all .15s; user-select: none; background: white;
+}
+.mode-btn strong { display: block; font-size: 14px; font-weight: 700; color: #333; margin-bottom: 2px; }
+.mode-btn small { font-size: 10px; color: #bbb; }
+.mode-btn.active { border-color: #1a7a4c; background: #edf9f3; }
+.mode-btn.active strong { color: #1a7a4c; }
+.mode-btn.active small { color: #5baa82; }
+
+/* ===== WORD CARDS ===== */
+.wlist-sec { flex: 1; overflow-y: auto; padding: 9px 13px 4px; }
+.wlist-hdr { font-size: 9px; font-weight: 700; color: #aaa; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 7px; }
+
+.wcard {
+  border: 1px solid #e0dbd5; border-radius: 8px; margin-bottom: 5px; overflow: hidden;
+}
+.wcard:focus-within { border-color: #8ecfb0; }
+
+.wc-top {
+  display: flex; align-items: center; gap: 5px; padding: 7px 9px; background: white;
+}
+.wc-num { font-size: 10px; font-weight: 700; color: #ccc; min-width: 15px; text-align: right; flex-shrink: 0; }
+.wc-in {
+  flex: 1; border: none; border-bottom: 1px solid #ece8e3;
+  padding: 2px 2px; font-size: 12px; outline: none;
+  font-family: inherit; color: #222; min-width: 0; background: transparent;
+}
+.wc-in.en { font-style: italic; color: #1b3d66; font-weight: 600; }
+.wc-in::placeholder { color: #d0ccc7; font-style: normal; font-weight: 400; }
+.wc-in:focus { border-bottom-color: #1a7a4c; }
+
+/* Options area */
+.wc-opts {
+  padding: 5px 9px 7px 28px;
+  background: #faf9f7; border-top: 1px solid #ece9e4;
+  display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: flex-start;
+}
+
+/* Checkbox option */
+.opt { display: flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; flex-shrink: 0; }
+.opt input[type=checkbox] { width: 13px; height: 13px; accent-color: #1a7a4c; cursor: pointer; margin: 0; }
+.opt span { font-size: 11px; color: #444; white-space: nowrap; }
+
+/* Forms sub group */
+.forms-group { display: flex; align-items: center; gap: 5px; }
+.forms-subs { display: flex; gap: 4px; flex-wrap: wrap; transition: opacity .15s; }
+.forms-subs.off { opacity: .3; pointer-events: none; }
+.fsub { display: flex; align-items: center; gap: 2px; cursor: pointer; user-select: none; }
+.fsub input[type=checkbox] { width: 12px; height: 12px; accent-color: #1a7a4c; cursor: pointer; }
+.fsub span { font-size: 10px; color: #777; font-style: italic; }
+
+/* Phrase row */
+.phrase-row {
+  display: flex; align-items: center; gap: 5px; width: 100%;
+  overflow: hidden; max-height: 30px; opacity: 1; transition: max-height .2s, opacity .2s;
+}
+.phrase-row.off { max-height: 0; opacity: 0; pointer-events: none; }
+.phrase-row label { font-size: 10px; color: #aaa; white-space: nowrap; }
+.ph-inp {
+  flex: 1; border: 1px solid #e0dbd5; border-radius: 5px;
+  padding: 3px 7px; font-size: 11px; color: #333; outline: none;
+  font-family: inherit; transition: border-color .15s; min-width: 0;
+}
+.ph-inp:focus { border-color: #1a7a4c; }
+
+/* Generate */
+.gen-wrap { padding: 10px 15px 14px; flex-shrink: 0; border-top: 1px solid #ece8e3; background: white; }
+.gen-btn {
+  width: 100%; padding: 11px; background: #1a7a4c; color: white; border: none;
+  border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer;
+  font-family: inherit; letter-spacing: .3px; transition: background .15s;
+}
+.gen-btn:hover { background: #155f3b; }
+.gen-btn:active { transform: scale(.98); }
+
+/* ===== PREVIEW ===== */
+.preview-area { flex: 1; padding: 26px 30px 48px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
+.pbar { display: flex; align-items: center; justify-content: space-between; width: 210mm; margin-bottom: 12px; }
+.pbar span { font-size: 11px; color: #999; }
+.print-btn { padding: 7px 16px; background: #111; color: white; border: none; border-radius: 7px; font-size: 12px; cursor: pointer; font-family: inherit; }
+.print-btn:hover { background: #333; }
+
+.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 440px; color: #bbb; text-align: center; gap: 14px; }
+.empty svg { opacity: .22; }
+.empty p { font-size: 13px; line-height: 1.9; color: #aaa; }
+.empty strong { color: #888; }
+
+/* ===== A4 SHEET ===== */
+.sheet {
+  width: 210mm; min-height: 297mm; background: white;
+  padding: 12mm 13mm 13mm;
+  box-shadow: 0 4px 28px rgba(0,0,0,.13);
+  font-family: 'Times New Roman', 'SimSun', 'Noto Serif SC', serif;
+  display: flex; flex-direction: column;
+}
+
+.sh-title {
+  font-size: 17px; font-weight: 700; text-align: center;
+  letter-spacing: 5px; color: #111; margin-bottom: 4px;
+  font-family: 'SimHei', 'STHeiti', 'Microsoft YaHei', sans-serif;
+}
+.sh-unit {
+  text-align: center; font-size: 10px; color: #555;
+  margin-bottom: 7px; letter-spacing: .8px;
+  font-family: -apple-system, 'PingFang SC', sans-serif; font-weight: 500;
+}
+.sh-hr { border: none; border-top: 2px solid #111; margin-bottom: 7px; }
+.sh-meta {
+  display: flex; justify-content: space-between; font-size: 10px;
+  color: #222; margin-bottom: 5px; font-family: 'SimSun', serif;
+}
+.sh-fi { display: flex; align-items: flex-end; gap: 3px; white-space: nowrap; }
+.sh-ul { display: inline-block; border-bottom: 1px solid #555; height: 14px; vertical-align: bottom; }
+.sh-instr {
+  font-size: 9px; color: #555; font-style: italic;
+  border: 1px dashed #c5c5c5; border-radius: 3px; padding: 3px 8px; margin-bottom: 9px;
+  line-height: 1.6; font-family: 'SimSun', serif;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.sh-total-badge { font-style: normal; font-weight: 700; color: #1a7a4c; font-size: 9.5px; }
+
+/* Word grid */
+.wg { display: grid; gap: 6px; flex: 1; align-content: start; }
+.wg.g2 { grid-template-columns: 1fr 1fr; }
+.wg.g1 { grid-template-columns: 1fr; }
+
+/* Word block */
+.wb { border: 1px solid #c8c4be; border-radius: 3px; break-inside: avoid; }
+.wb-hd {
+  background: #f5f2ec; border-bottom: 1px solid #ddd;
+  padding: 3px 6px; display: flex; align-items: flex-start; gap: 4px; min-height: 20px;
+}
+.wb-n { font-size: 10px; font-weight: 700; color: #1a7a4c; min-width: 16px; flex-shrink: 0; padding-top: 1px; }
+.wb-hint { font-size: 11px; color: #111; font-weight: 600; flex: 1; line-height: 1.35; font-family: 'SimSun', serif; }
+.wb-hint.en-h { font-style: italic; font-size: 12.5px; font-family: 'Times New Roman', serif; font-weight: 700; color: #0d2d55; }
+.wb-body { padding: 4px 6px 5px; display: flex; flex-direction: column; gap: 3px; }
+
+/* Answer rows */
+.ar { display: flex; align-items: flex-end; gap: 4px; }
+.ar-l { font-size: 8.5px; color: #777; min-width: 44px; flex-shrink: 0; white-space: nowrap; line-height: 14px; font-family: 'SimSun', serif; }
+.ar-line { flex: 1; border-bottom: 1px solid #bbb; height: 14px; }
+.ar-multi { flex: 1; display: flex; gap: 4px; }
+.ar-sub { flex: 1; display: flex; align-items: flex-end; gap: 2px; min-width: 0; }
+.ar-slbl { font-size: 8.5px; color: #999; white-space: nowrap; line-height: 14px; font-style: italic; }
+.ar-sline { flex: 1; border-bottom: 1px solid #bbb; height: 14px; min-width: 8px; }
+
+.ar-forms { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.ar-frow { display: flex; gap: 4px; }
+
+/* Phrase block */
+.ph-block { display: flex; flex-direction: column; gap: 2px; }
+.ph-cn { display: flex; align-items: baseline; gap: 4px; }
+.ph-cn-lbl { font-size: 8.5px; color: #777; min-width: 44px; flex-shrink: 0; font-family: 'SimSun', serif; }
+.ph-cn-text { font-size: 9.5px; color: #333; font-family: 'SimSun', serif; font-weight: 600; }
+.ph-en { display: flex; align-items: flex-end; gap: 4px; }
+.ph-en-lbl { font-size: 8.5px; color: #aaa; min-width: 44px; flex-shrink: 0; line-height: 14px; font-family: 'SimSun', serif; }
+
+/* Footer */
+.sh-footer {
+  border-top: 1px solid #c5c5c5; margin-top: 8px; padding-top: 5px;
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 8.5px; color: #888; font-family: 'SimSun', serif; flex-shrink: 0;
+}
+.sh-sline { display: inline-block; border-bottom: 1px solid #555; height: 12px; vertical-align: bottom; }
+
+/* ===== PRINT ===== */
+@media print {
+  body { background: white !important; }
+  .sidebar { display: none !important; }
+  .preview-area { padding: 0 !important; background: white !important; }
+  .pbar { display: none !important; }
+  .empty { display: none !important; }
+  .sheet { box-shadow: none !important; }
+  @page { size: A4; margin: 0; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ===== SIDEBAR ===== -->
+<aside class="sidebar">
+  <div class="sb-head">
+    <h1>📝 词汇默写生成器</h1>
+    <p>Word Master Dictation Sheet Generator</p>
+  </div>
+
+  <div class="sb-body">
+    <!-- 教材信息 -->
+    <div class="sb-sec">
+      <div class="sb-lbl">教材信息</div>
+      <div class="row">
+        <input class="inp" id="unit" placeholder="Unit 编号（如：Unit 3）" style="flex:1.6">
+        <input class="inp" id="pg-s" placeholder="起始页" style="flex:.7">
+        <span style="font-size:11px;color:#ccc;align-self:center;flex-shrink:0">—</span>
+        <input class="inp" id="pg-e" placeholder="结束页" style="flex:.7">
+      </div>
+      <div class="row">
+        <input class="inp" id="wm" placeholder="Word Master 姓名" style="flex:1.4">
+        <input class="inp" id="cls" placeholder="班级" style="flex:.8">
+      </div>
+    </div>
+
+    <!-- 考察模式 -->
+    <div class="sb-sec">
+      <div class="sb-lbl">考察模式</div>
+      <div class="mode-group">
+        <div class="mode-btn active" id="btn-cn" onclick="setMode('cn')">
+          <strong>中 → 英</strong><small>看中文写英文</small>
+        </div>
+        <div class="mode-btn" id="btn-en" onclick="setMode('en')">
+          <strong>英 → 中</strong><small>看英文写中文</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- 单词卡片 -->
+    <div class="wlist-sec">
+      <div class="wlist-hdr">单词列表（最多 15 个）— 每词独立配置</div>
+      <div id="wlist"></div>
+    </div>
+  </div>
+
+  <div class="gen-wrap">
+    <button class="gen-btn" onclick="gen()">生成默写纸 →</button>
+  </div>
+</aside>
+
+<!-- ===== PREVIEW ===== -->
+<main class="preview-area">
+  <div class="pbar" id="pbar" style="display:none">
+    <span>A4 预览 · 按 Ctrl+P / ⌘P 打印或导出 PDF</span>
+    <button class="print-btn" onclick="window.print()">🖨 打印 / 导出 PDF</button>
+  </div>
+  <div class="empty" id="empty">
+    <svg width="58" height="58" viewBox="0 0 58 58" fill="none">
+      <rect x="8" y="4" width="38" height="50" rx="3" stroke="#888" stroke-width="2"/>
+      <line x1="16" y1="17" x2="42" y2="17" stroke="#888" stroke-width="1.5"/>
+      <line x1="16" y1="25" x2="42" y2="25" stroke="#888" stroke-width="1.5"/>
+      <line x1="16" y1="33" x2="35" y2="33" stroke="#888" stroke-width="1.5"/>
+      <line x1="16" y1="41" x2="38" y2="41" stroke="#888" stroke-width="1.5"/>
+    </svg>
+    <p>为每个单词配置考察内容<br><strong>点击「生成默写纸」</strong>查看 A4 排版<br>
+    <span style="font-size:11px;color:#c5c5c5">短语搭配：填写中文短语，学生据此写英文</span></p>
+  </div>
+  <div id="sheet-wrap"></div>
+</main>
+</div>
+
+<script>
+var mode = 'cn';
+
+/* ─── Build word cards ─── */
+(function() {
+  var list = document.getElementById('wlist');
+  for (var i = 1; i <= 15; i++) {
+    var d = document.createElement('div');
+    d.className = 'wcard';
+    d.innerHTML = makeCard(i);
+    list.appendChild(d);
+  }
+  // wire toggles
+  for (var j = 1; j <= 15; j++) {
+    (function(n) {
+      var fEl = document.getElementById('tf-' + n);
+      var pEl = document.getElementById('tp-' + n);
+      if (fEl) fEl.addEventListener('change', function() { toggleForms(n); });
+      if (pEl) pEl.addEventListener('change', function() { togglePhrase(n); });
+      toggleForms(n);
+      togglePhrase(n);
+    })(j);
+  }
+})();
+
+function makeCard(i) {
+  return '<div class="wc-top">' +
+    '<span class="wc-num">' + i + '</span>' +
+    '<input class="wc-in en" id="en' + i + '" placeholder="English word" autocomplete="off" spellcheck="false">' +
+    '<input class="wc-in" id="cn' + i + '" placeholder="中文释义">' +
+  '</div>' +
+  '<div class="wc-opts">' +
+    /* 原词 */
+    '<label class="opt"><input type="checkbox" id="tw-' + i + '" checked><span>原词</span></label>' +
+    /* 词性变化 + sub */
+    '<div class="forms-group">' +
+      '<label class="opt"><input type="checkbox" id="tf-' + i + '" checked><span>词性变化</span></label>' +
+      '<div class="forms-subs off" id="fs-' + i + '">' +
+        '<label class="fsub"><input type="checkbox" id="fn-' + i + '"><span>n.</span></label>' +
+        '<label class="fsub"><input type="checkbox" id="fv-' + i + '"><span>v.</span></label>' +
+        '<label class="fsub"><input type="checkbox" id="fa-' + i + '" checked><span>adj.</span></label>' +
+        '<label class="fsub"><input type="checkbox" id="fd-' + i + '"><span>adv.</span></label>' +
+      '</div>' +
+    '</div>' +
+    /* 同义替换 */
+    '<label class="opt"><input type="checkbox" id="ts-' + i + '" checked><span>同义 ×3</span></label>' +
+    /* 短语搭配 */
+    '<label class="opt"><input type="checkbox" id="tp-' + i + '"><span>短语搭配</span></label>' +
+    /* phrase hint */
+    '<div class="phrase-row off" id="ph-' + i + '">' +
+      '<label>中文短语：</label>' +
+      '<input class="ph-inp" id="phi-' + i + '" placeholder="输入中文短语（学生写英文）">' +
+    '</div>' +
+  '</div>';
+}
+
+function setMode(m) {
+  mode = m;
+  document.getElementById('btn-cn').classList.toggle('active', m === 'cn');
+  document.getElementById('btn-en').classList.toggle('active', m === 'en');
+}
+
+function toggleForms(i) {
+  var cb = document.getElementById('tf-' + i);
+  var el = document.getElementById('fs-' + i);
+  if (el) el.classList.toggle('off', !cb.checked);
+}
+
+function togglePhrase(i) {
+  var cb = document.getElementById('tp-' + i);
+  var el = document.getElementById('ph-' + i);
+  if (el) el.classList.toggle('off', !cb.checked);
+}
+
+/* ─── Collect word data ─── */
+function getWords() {
+  var out = [];
+  for (var i = 1; i <= 15; i++) {
+    var en = (document.getElementById('en' + i).value || '').trim();
+    if (!en) continue;
+    var cn      = (document.getElementById('cn' + i).value || '').trim();
+    var tWord   = document.getElementById('tw-' + i).checked;
+    var tForms  = document.getElementById('tf-' + i).checked;
+    var fn      = tForms && document.getElementById('fn-' + i).checked;
+    var fv      = tForms && document.getElementById('fv-' + i).checked;
+    var fa      = tForms && document.getElementById('fa-' + i).checked;
+    var fd      = tForms && document.getElementById('fd-' + i).checked;
+    var tSyn    = document.getElementById('ts-' + i).checked;
+    var tPhrase = document.getElementById('tp-' + i).checked;
+    var phHint  = (document.getElementById('phi-' + i).value || '').trim();
+
+    var forms = [];
+    if (fn) forms.push('n.');
+    if (fv) forms.push('v.');
+    if (fa) forms.push('adj.');
+    if (fd) forms.push('adv.');
+
+    /* scoring */
+    var pts = 0;
+    if (tWord)        pts += 1;
+    pts += forms.length;          /* 1pt per form */
+    if (tSyn)         pts += 3;
+    if (tPhrase)      pts += 2;
+
+    out.push({ num: out.length + 1, en: en, cn: cn, tWord: tWord, forms: forms, tSyn: tSyn, tPhrase: tPhrase, phHint: phHint, pts: pts });
+  }
+  return out;
+}
+
+/* ─── Generate sheet ─── */
+function gen() {
+  var words = getWords();
+  if (!words.length) { alert('请至少输入一个单词！'); return; }
+
+  var unit  = (document.getElementById('unit').value || '').trim();
+  var pgS   = (document.getElementById('pg-s').value || '').trim();
+  var pgE   = (document.getElementById('pg-e').value || '').trim();
+  var wm    = (document.getElementById('wm').value || '').trim();
+  var cls   = (document.getElementById('cls').value || '').trim();
+
+  var totalPts = words.reduce(function(s, w) { return s + w.pts; }, 0);
+
+  /* Unit/page line */
+  var parts = [];
+  if (unit) parts.push(unit);
+  if (pgS || pgE) parts.push('P.' + (pgS || '?') + (pgE ? ' – ' + pgE : ''));
+  var unitLine = parts.join('　·　');
+
+  var modeDesc = mode === 'cn'
+    ? '中译英 — 根据中文释义默写对应英文'
+    : '英译中 — 根据英文写出中文含义';
+
+  /* Build blocks */
+  var twoCols = words.length > 5;
+
+  var blocks = words.map(function(w) {
+    var hint = mode === 'cn'
+      ? '<span class="wb-hint">' + (w.cn || '（请填写中文释义）') + '</span>'
+      : '<span class="wb-hint en-h">' + w.en + '</span>';
+
+    var rows = '';
+
+    if (w.tWord) {
+      var lbl = mode === 'cn' ? '原&ensp;词：' : '中文含义：';
+      rows += '<div class="ar"><span class="ar-l">' + lbl + '</span><div class="ar-line"></div></div>';
+    }
+
+    if (w.forms.length) {
+      var half = Math.ceil(w.forms.length / 2);
+      var r1 = w.forms.slice(0, half);
+      var r2 = w.forms.slice(half);
+      var makeSubs = function(arr) {
+        return arr.map(function(f) {
+          return '<div class="ar-sub"><span class="ar-slbl">' + f + '</span><div class="ar-sline"></div></div>';
+        }).join('');
+      };
+      rows += '<div class="ar"><span class="ar-l">词性变化：</span><div class="ar-forms">';
+      rows += '<div class="ar-frow">' + makeSubs(r1) + '</div>';
+      if (r2.length) rows += '<div class="ar-frow">' + makeSubs(r2) + '</div>';
+      rows += '</div></div>';
+    }
+
+    if (w.tSyn) {
+      rows += '<div class="ar"><span class="ar-l">同义替换：</span><div class="ar-multi">' +
+        '<div class="ar-sub"><span class="ar-slbl">①</span><div class="ar-sline"></div></div>' +
+        '<div class="ar-sub"><span class="ar-slbl">②</span><div class="ar-sline"></div></div>' +
+        '<div class="ar-sub"><span class="ar-slbl">③</span><div class="ar-sline"></div></div>' +
+        '</div></div>';
+    }
+
+    if (w.tPhrase) {
+      var ph = w.phHint || '（短语提示）';
+      rows += '<div class="ph-block">' +
+        '<div class="ph-cn"><span class="ph-cn-lbl">短语搭配：</span><span class="ph-cn-text">' + ph + '</span></div>' +
+        '<div class="ph-en"><span class="ph-en-lbl">英&ensp;文：</span><div class="ar-line"></div></div>' +
+        '</div>';
+    }
+
+    return '<div class="wb">' +
+      '<div class="wb-hd"><span class="wb-n">' + w.num + '.</span>' + hint + '</div>' +
+      '<div class="wb-body">' + rows + '</div>' +
+      '</div>';
+  }).join('');
+
+  var today = new Date();
+  var dateStr = today.getFullYear() + '/' + (today.getMonth() + 1) + '/' + today.getDate();
+
+  var html =
+    '<div class="sheet">' +
+      '<div class="sh-title">词　汇　默　写　练　习</div>' +
+      (unitLine ? '<div class="sh-unit">' + unitLine + '</div>' : '') +
+      '<hr class="sh-hr">' +
+      '<div class="sh-meta">' +
+        '<div class="sh-fi">Word&thinsp;Master：<span class="sh-ul" style="min-width:64px">' + (wm || '') + '</span></div>' +
+        '<div class="sh-fi">班&emsp;级：<span class="sh-ul" style="min-width:48px">' + (cls || '') + '</span></div>' +
+        '<div class="sh-fi">姓&emsp;名：<span class="sh-ul" style="min-width:64px"></span></div>' +
+        '<div class="sh-fi">日&emsp;期：<span class="sh-ul" style="min-width:64px"></span></div>' +
+      '</div>' +
+      '<div class="sh-instr">' +
+        '<span>【考察模式】' + modeDesc + '　共&thinsp;' + words.length + '&thinsp;词</span>' +
+        '<span class="sh-total-badge">总分 ___&thinsp;/&thinsp;' + totalPts + '&thinsp;分</span>' +
+      '</div>' +
+      '<div class="wg ' + (twoCols ? 'g2' : 'g1') + '">' + blocks + '</div>' +
+      '<div class="sh-footer">' +
+        '<span>得&ensp;分：<span class="sh-sline" style="width:34px"></span>&thinsp;/&thinsp;' + totalPts + '&thinsp;分</span>' +
+        '<span>批改人签字：<span class="sh-sline" style="width:58px"></span></span>' +
+        '<span style="color:#ccc;font-size:7.5px">Word Master Dictation&thinsp;·&thinsp;' + dateStr + '</span>' +
+      '</div>' +
+    '</div>';
+
+  document.getElementById('sheet-wrap').innerHTML = html;
+  document.getElementById('empty').style.display = 'none';
+  document.getElementById('pbar').style.display = 'flex';
+  document.getElementById('sheet-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+</body>
+</html>
